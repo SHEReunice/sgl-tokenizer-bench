@@ -1,0 +1,24 @@
+[package]
+name = "sgl-router-tok-bench"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+dynamo-tokenizers = "=4.3.1"
+anyhow = "1"
+hf-hub = { version = "0.4", default-features = false, features = ["ureq"] }
+tracing = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+
+[[bin]]
+name = "sgl-router-tok-bench"
+path = "src/main.rs"
+
+[features]
+fips = []
+
+[[bin]]
+name = "sgl-router-corpus-prep"
+path = "src/prep.rs"

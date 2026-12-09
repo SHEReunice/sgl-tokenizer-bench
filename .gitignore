@@ -1,0 +1,17 @@
+# Rust build artifacts
+harness/target/
+
+# Downloaded datasets, tokenizers, prepared corpora & benchmark outputs
+raw_corpora/
+data/
+results/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# OS / Editor files
+.DS_Store
+*.swp

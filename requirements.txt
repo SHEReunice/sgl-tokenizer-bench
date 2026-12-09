@@ -1,0 +1,6 @@
+# Required only when building corpora from raw FineWeb parquet files
+pyarrow>=12.0.0
+
+# Optional: only required for PNG chart generation (CSV & Markdown reports work without them)
+numpy>=1.23.0
+matplotlib>=3.6.0
