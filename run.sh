@@ -154,13 +154,17 @@ run_pipeline() {
   echo "   out_dir=$OUT_DIR"
   echo "========================================================================"
 
-  # 1. Check basic tools
+  # 1. Check basic tools & select Python interpreter
   for tool in python3 curl; do
     if ! command -v "$tool" >/dev/null 2>&1; then
       echo "ERROR: required command '$tool' not found." >&2
       exit 1
     fi
   done
+  local PYTHON_BIN="${PYTHON_BIN:-python3}"
+  if [[ "$PYTHON_BIN" == "python3" && -x "$REPO_ROOT/.venv/bin/python" ]]; then
+    PYTHON_BIN="$REPO_ROOT/.venv/bin/python"
+  fi
 
   # 2. Build Rust harness if needed
   local BENCH_BIN="$REPO_ROOT/harness/target/release/sgl-router-tok-bench"
@@ -195,6 +199,22 @@ run_pipeline() {
   done
 
   if [[ ${#MISSING_LENGTHS[@]} -gt 0 ]]; then
+    # Verify pyarrow BEFORE downloading raw datasets; auto-bootstrap local .venv if missing
+    if ! "$PYTHON_BIN" -c "import pyarrow" >/dev/null 2>&1; then
+      if [[ "${AUTO_VENV:-1}" == "1" ]]; then
+        echo ""
+        echo ">>> [Deps] pyarrow not found in $PYTHON_BIN; bootstrapping isolated .venv under $REPO_ROOT/.venv ..."
+        python3 -m venv --system-site-packages "$REPO_ROOT/.venv"
+        PYTHON_BIN="$REPO_ROOT/.venv/bin/python"
+        "$PYTHON_BIN" -m pip install --upgrade --quiet pip >/dev/null 2>&1 || true
+        "$PYTHON_BIN" -m pip install --quiet pyarrow
+        echo ">>> [Deps] Installed pyarrow into $REPO_ROOT/.venv"
+      else
+        echo "ERROR: pyarrow is required to build corpora. Install with: pip install -r requirements.txt" >&2
+        exit 1
+      fi
+    fi
+
     echo ""
     echo ">>> [Step 3/4] Preparing missing 0%-overlap corpora for lengths: ${MISSING_LENGTHS[*]} ..."
     "$REPO_ROOT/data_prep/download_raw_corpora.sh" \
@@ -215,7 +235,7 @@ run_pipeline() {
     if [[ "$MAX_SAMPLES_PER_DOMAIN" != "0" ]]; then
       PREP_ARGS+=(--max-samples-per-domain "$MAX_SAMPLES_PER_DOMAIN")
     fi
-    python3 -u "$REPO_ROOT/data_prep/prepare_disjoint_corpus.py" "${PREP_ARGS[@]}"
+    "$PYTHON_BIN" -u "$REPO_ROOT/data_prep/prepare_disjoint_corpus.py" "${PREP_ARGS[@]}"
   else
     echo ">>> [Step 3/4] All required corpora already present under $CORPUS_DIR"
   fi
@@ -224,7 +244,7 @@ run_pipeline() {
   echo ""
   echo ">>> [Step 4/4] Running benchmark ..."
   local CMD=(
-    python3 -u "$REPO_ROOT/bench/run_bench.py"
+    "$PYTHON_BIN" -u "$REPO_ROOT/bench/run_bench.py"
     --mode "$MODE"
     --backend "$BACKEND"
     --profile "$PROFILE"
