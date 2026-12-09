@@ -42,6 +42,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+export HF_ENDPOINT OUT_ROOT
+
 download_one() {
   set -euo pipefail
   local url="$1"
@@ -73,17 +75,17 @@ if [[ "$DOWNLOAD_CORPORA" == "1" ]]; then
 
   echo "=== [2/3] Downloading opencsg/Fineweb-Edu-Chinese-V2.1 (4_5: 0..$((ZH_SHARDS-1))) ==="
   seq 0 $((ZH_SHARDS - 1)) | xargs -P "$JOBS" -I{} bash -c '
-    idx=$(printf "%06d" "{}")
-    download_one "/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/${idx}.parquet" \
-                 "/zh_fineweb/${idx}.parquet"
-  '
+    idx=$(printf "%06d" "$1")
+    download_one "${HF_ENDPOINT}/datasets/opencsg/Fineweb-Edu-Chinese-V2.1/resolve/main/4_5/${idx}.parquet" \
+                 "${OUT_ROOT}/zh_fineweb/${idx}.parquet"
+  ' _ {}
 
   echo "=== [3/3] Downloading codeparrot/codeparrot-clean (shards 1..$CODE_SHARDS) ==="
   seq 1 "$CODE_SHARDS" | xargs -P "$JOBS" -I{} bash -c '
-    idx=$(printf "%012d" "{}")
-    download_one "/datasets/codeparrot/codeparrot-clean/resolve/main/file-${idx}.json.gz" \
-                 "/code_codeparrot/file-${idx}.json.gz"
-  '
+    idx=$(printf "%012d" "$1")
+    download_one "${HF_ENDPOINT}/datasets/codeparrot/codeparrot-clean/resolve/main/file-${idx}.json.gz" \
+                 "${OUT_ROOT}/code_codeparrot/file-${idx}.json.gz"
+  ' _ {}
 
   echo "=== Writing SHA-256 manifest ==="
   (cd "$OUT_ROOT" && find longbench_v2 zh_fineweb code_codeparrot -type f ! -name "*.part" | sort | xargs sha256sum) > "$OUT_ROOT/raw_manifest.sha256"
