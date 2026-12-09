@@ -1,130 +1,139 @@
 # sgl-tokenizer-bench
 
-面向 `sgl-router`（`dynamo-tokenizers 4.3.1` / `fastokens 0.3.6` / `tokenizers 0.23.2`）的 **一键式 CPU Tokenizer 吞吐上限与单请求延迟压测套件**。
+**English** | [中文](./README_zn.md)
 
-下载后只需一条命令即可自动完成：**编译 Rust 压测引擎 → 拉取开源语料与分词器 → 构建三域 0% 重叠定长语料 → 自动探测本机 CPU 拓扑并压测 → 输出终端汇总表、CSV、Markdown 报告与图表**，直接测出你的 CPU **每秒能处理多少个 tokenize 请求（req/s）**。
+A one-click CPU tokenizer throughput (`req/s`) and single-request latency benchmark suite built directly on the production encoding path of `sgl-router` (`dynamo-tokenizers 4.3.1` / `fastokens 0.3.6` / `tokenizers 0.23.2`).
 
----
-
-## 核心特性
-
-- **与 `sgl-router` 生产编码路径 100% 一致**：Rust 压测引擎直接封装 `sgl-router` 的 `adapter.rs` / `off_worker.rs` / `stats.rs`，无额外外部仓依赖，独立可编译。
-- **反缓存失真（真实瓶颈测量）**：
-  - 使用开源三域语料（`LongBench-v2` + `FineWeb-Edu-Chinese-V2.1` + `CodeParrot-Clean`），经 SHA-256 文档去重 + 流式切片构建 **0% 文本重叠** 的精确 token 长度数据集；
-  - 默认关闭应用层 L1 Cache、关闭 `FASTOKENS_INPUT_CACHE` / `FASTOKENS_SEGMENT_CACHE`，并避免同线程连续碰撞相同文本。
-- **自适应任意 CPU / 容器环境**：自动结合 `lscpu` 与 `sched_getaffinity` 探测本机（或容器 cgroup 限核后）的实际物理核与超线程（SMT）拓扑，无需手动改代码。
-- **双模式覆盖**：
-  - `throughput`（默认）：单实例全核（`W=1`）并发满载扫描，测出每个长度（默认 `4K / 32K / 64K / 128K / 256K / 1M`）下的 **峰值 req/s** 与 **M tok/s**；
-  - `single`（原 Step 1）：单条请求纯编码延迟与多核扩展加速比，与并发压测共享同一套语料（通过 `--max-samples` 采样）。
-- **后端自由切换**：通过 `--backend fast | hf | both` 自由选择测 `fastokens`（默认）、HuggingFace `tokenizers` 或两者同台对比。
+Run a single command after cloning to automatically: **compile the standalone Rust harness → download the default tokenizer (`deepseek-ai/DeepSeek-V4.1-Flash`) and open-source datasets → build 3-domain 0%-overlap exact-token-length corpora → auto-detect host/container CPU topology → run saturation benchmarks → print a summary table and export CSV, Markdown reports, and PNG charts**.
 
 ---
 
-## 环境要求
+## Key Features
 
-- **操作系统**：Linux（依赖 `lscpu`、`taskset`、`curl`）
-- **Rust 工具链**：`cargo` / `rustc`（建议 `>= 1.85`，可用 `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` 安装）
-- **Python 3.8+**：
+- **100% Faithful to `sgl-router` Production Path**: Bundles `sgl-router`'s `adapter.rs` / `off_worker.rs` / `stats.rs` directly inside `harness/` with locked crates.io dependencies — builds standalone with zero external repo dependencies.
+- **Default Model Tokenizer & Easy Swapping**:
+  - Defaults to [`deepseek-ai/DeepSeek-V4.1-Flash`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash) (`tokenizer.json`, auto-downloaded to `./data/tokenizers/DeepSeek-V4.1-Flash/tokenizer.json` on first run).
+  - Pass `--tokenizer <path>` (or set `TOKENIZER_REPO=<org/repo>`) to benchmark any model's `tokenizer.json` (e.g., DeepSeek, Qwen, Llama). When switching tokenizers, specify a fresh `--corpus-dir` so fixed-token-length samples are re-packed accurately for the new vocabulary.
+- **Anti-Cache-Inflation Methodology**:
+  - Constructs **0% text-overlap**, domain-pure, round-robin interleaved corpora across 3 open-source LLM domains (`zai-org/LongBench-v2`, `opencsg/Fineweb-Edu-Chinese-V2.1`, and `codeparrot/codeparrot-clean`) with SHA-256 document deduplication and `[99%, 100%]` exact token-length verification.
+  - Disables application L1 cache, `FASTOKENS_INPUT_CACHE`, and `FASTOKENS_SEGMENT_CACHE`, and prevents consecutive same-sample hits per thread.
+- **Auto-Adapts to Any CPU or Container**: Inspects `lscpu` intersected with `sched_getaffinity(0)` to detect actual available physical cores and SMT siblings (works cleanly on bare-metal servers, VMs, and cgroup-limited Docker/K8s containers).
+- **Two Complementary Modes**:
+  - `throughput` (default): Single-instance (`W=1`), full-core concurrent saturation sweep measuring peak **requests/sec (`req/s`)** and **M tokens/sec** across `4K / 32K / 64K / 128K / 256K / 1M` prompt lengths.
+  - `single`: Single-request pure encode latency and multi-core speedup scaling (shares the exact same corpus via `--max-samples`).
+- **Flexible Backend Selection**: Choose `--backend fast` (`fastokens`, default), `--backend hf` (HuggingFace `tokenizers`), or `--backend both` for side-by-side speedup comparisons.
+
+---
+
+## Requirements
+
+- **OS**: Linux (`lscpu`, `taskset`, `curl`)
+- **Rust toolchain**: `cargo` / `rustc` (`>= 1.85` recommended; install via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`)
+- **Python 3.8+**:
   ```bash
   pip install -r requirements.txt
   ```
-  > 注：`pyarrow` 仅在首次从 parquet 构建语料时需要；`numpy` / `matplotlib` 仅用于生成 PNG 图表，未安装时会自动跳过画图并正常输出终端表、CSV 和 Markdown 报告。
+  > Note: `pyarrow` is only needed when building corpora from raw parquet shards (if missing, `run.sh` automatically installs an isolated copy inside the repo without touching system Python). `numpy` and `matplotlib` are optional — if absent, PNG plotting is skipped gracefully while terminal tables, CSVs, and Markdown reports are still generated.
 
 ---
 
-## 一键启动
+## Quick Start
 
 ```bash
-# 1. 默认一键压测：W=1 单实例全核，fastokens，覆盖 4K / 32K / 64K / 128K / 256K / 1M
+# Default one-click run: W=1 full cores, fastokens, DeepSeek-V4.1-Flash tokenizer, 4K / 32K / 64K / 128K / 256K / 1M
 ./run.sh
 
-# 国内服务器建议指定 HF 镜像加速下载分词器和原始语料：
+# In mainland China, use an HF mirror for faster downloads:
 ./run.sh --hf-endpoint https://hf-mirror.com
 ```
 
-### 常用运行方式
+### Common Usage Examples
 
 ```bash
-# 快速冒烟测试（2~3 分钟跑通：仅下载少量分片，测 4K / 32K）
-./run.sh --quick --hf-endpoint https://hf-mirror.com
+# Fast smoke run (2–3 min: fewer shards, 4K & 32K lengths)
+./run.sh --quick
 
-# 对比 fastokens vs HuggingFace tokenizers（同台跑并输出加速比表）
+# Side-by-side comparison: fastokens vs HuggingFace tokenizers
 ./run.sh --backend both
 
-# 只测 HuggingFace tokenizers
+# Benchmark HuggingFace tokenizers only
 ./run.sh --backend hf
 
-# 单条请求纯编码延迟 & 多核加速比测试（原 Step 1）
+# Single-request latency & multi-core speedup benchmark (fast vs hf)
 ./run.sh --mode single --backend both
 
-# 全套测试：先跑单条延迟（single），再跑满载吞吐（throughput）
+# Run both single-request latency and concurrent peak throughput
 ./run.sh --mode all --backend both
 
-# 扫描多档核数扩展曲线（例如 8 / 16 / 32 / 64 / 全物理核 / 全 SMT）
+# Multi-core scaling ladder (auto-derived from host core count, e.g. 8..N phys + SMT)
 ./run.sh --profile scaling
 
-# 自定义核数、多实例 W、长度或指定自己的 tokenizer.json
+# Custom core counts, multi-instance W, lengths, or custom tokenizer.json
 ./run.sh --cores "16 32 64" --workers "1 4" --lengths "4096 32768 131072" \
-         --tokenizer /path/to/your/tokenizer.json --model-name MyModel
+         --tokenizer /path/to/your/tokenizer.json --model-name MyModel \
+         --corpus-dir ./data/corpus_mymodel
 
-# 后台 nohup 运行（SSH 断开不中断，支持 --resume 断点续跑）
+# Detached background run (nohup) with checkpoint resume
 ./run.sh --background --resume
 ```
 
-> **如果本机已有预先准备好的语料目录**，直接传 `--corpus-dir /path/to/corpus --tokenizer /path/to/tokenizer.json`，脚本会自动跳过下载和切分，直接进入压测！
+> **Reusing existing corpora**: Pass `--corpus-dir /path/to/corpus --tokenizer /path/to/tokenizer.json` to skip downloading and corpus packing and start benchmarking immediately.
 
 ---
 
-## 仓库目录结构
+## Repository Layout
 
 ```text
 sgl-tokenizer-bench/
-├── run.sh                              # 顶层一键入口（编译 -> 准备数据 -> 压测 -> 出报告）
-├── requirements.txt                    # Python 依赖（pyarrow + 可选 numpy/matplotlib）
-├── harness/                            # 独立可编译的 Rust 压测与语料切分引擎
+├── run.sh                              # One-click entry point (build -> prepare -> bench -> report)
+├── requirements.txt                    # Python dependencies (pyarrow + optional numpy/matplotlib)
+├── harness/                            # Standalone Rust benchmark & corpus-packing engine
 │   ├── Cargo.toml / Cargo.lock
-│   ├── build.sh                        # 独立编译脚本（可选 --sync-router 同步上游）
+│   ├── build.sh                        # Standalone build script (optional --sync-router <path>)
 │   └── src/
-│       ├── main.rs                     # single / concurrent 压测主程序
-│       ├── prep.rs                     # 0%-overlap 定长语料打包器
-│       ├── adapter.rs                  # sgl-router Tokenizer 适配层
-│       ├── off_worker.rs               # sgl-router block_in_place 调度封装
-│       └── stats.rs                    # 后端与缓存状态统计
+│       ├── main.rs                     # single / concurrent benchmark binary
+│       ├── prep.rs                     # 0%-overlap exact-token-length corpus packer
+│       ├── adapter.rs                  # sgl-router tokenizer adapter
+│       ├── off_worker.rs               # sgl-router block_in_place offload wrapper
+│       └── stats.rs                    # Backend & cache state instrumentation
 ├── data_prep/
-│   ├── download_raw_corpora.sh         # 自动下载 tokenizer.json 与三域原始开源数据集
-│   └── prepare_disjoint_corpus.py      # 去重 + 流式切片 + 三域轮询交错打包
+│   ├── download_raw_corpora.sh         # Downloads tokenizer.json & 3-domain raw open-source corpora
+│   └── prepare_disjoint_corpus.py      # Deduplication + streaming cut + round-robin interleaving
 └── bench/
-    ├── run_bench.py                    # 统一压测主控（支持 throughput / single / all）
-    └── plot_bench.py                   # 自动生成 CSV / Markdown 报告与 PNG 图表
+    ├── run_bench.py                    # Unified benchmark orchestrator (throughput / single / all)
+    └── plot_bench.py                   # CSV, Markdown report, and PNG chart generator
 ```
 
 ---
 
-## 输出产物说明（默认保存在 `./results/`）
+## Outputs (default: `./results/`)
 
-- **终端摘要卡片**：运行结束后直接打印本机 CPU 型号、核数以及每个长度下的峰值 `req/s`、`M tok/s`、Mean/P95 纯编码延迟（`--backend both` 时附带 `fastokens` vs `HF` 加速比表）。
-- **`results/throughput_<backend>/`**：
-  - `summary.csv` / `pivot_measured_req_s.csv` / `pivot_latency_ms.csv` / `pivot_formula_cap_req_s.csv`
-  - `report.md`（峰值吞吐摘要与全量明细）
-  - `fig1_conc_vs_latency.png`、`fig2_conc_vs_measured_req_s.png`、`fig3_conc_vs_formula_req_s.png`、`fig4_peak_req_s_by_length.png`（多实例时额外生成 `fig5_workers_vs_peak_req_s.png`）
-- **`results/single/`**：
-  - `single_summary.csv`、`single_comparison.csv`（含 `hf` 与 `fast` 时）、`report.md`
-  - `fig1_single_latency_by_cores.png`、`fig2_single_multicore_speedup.png`
+- **Terminal Summary Card**: Prints CPU model, available physical/logical cores, peak `req/s`, `M tok/s`, and mean/P95 pure encode latency per prompt length (plus a `fastokens` vs `HF` speedup table when `--backend both`).
+- **`results/throughput_<backend>/`**:
+  - `summary.csv`, `pivot_measured_req_s.csv`, `pivot_latency_ms.csv`, `pivot_formula_cap_req_s.csv`, `report.md`
+  - `fig1_conc_vs_latency.png`, `fig2_conc_vs_measured_req_s.png`, `fig3_conc_vs_formula_req_s.png`, `fig4_peak_req_s_by_length.png` (and `fig5_workers_vs_peak_req_s.png` when testing multiple `W`)
+- **`results/single/`**:
+  - `single_summary.csv`, `single_comparison.csv` (when both `hf` and `fast` are run), `report.md`
+  - `fig1_single_latency_by_cores.png`, `fig2_single_multicore_speedup.png`
 
 ---
 
-## 参数速查
+## Key Options Reference
 
-运行 `./run.sh --help` 查看完整参数列表。核心开关说明：
+Run `./run.sh --help` for the full list of options.
 
-| 参数 | 默认值 | 说明 |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--mode` | `throughput` | `throughput`（满载 req/s）/ `single`（单请求延迟）/ `all` |
-| `--backend` | `fast` | `fast`（fastokens）/ `hf`（HuggingFace）/ `both`（双后端对比） |
-| `--profile` | `capacity` | `capacity`（全核测极限）/ `scaling`（多核阶梯扩展） |
-| `--workers` | `1` | 独立进程实例数 `W`（默认单实例 `W=1`） |
-| `--lengths` | `4096 32768 65536 131072 262144 1048576` | 测试的 prompt token 长度档位 |
-| `--conc-values` | `1 2 3 4 5 6` | 并发倍数（总并发 = 倍数 × 核数），找出满载峰值拐点 |
-| `--no-smt` | 关闭 | 自动检测核数时只测物理全核，不测超线程全核 |
-| `--use-off-worker` | 关闭 | 开启 `sgl-router` 的 `off_worker::run` 路径 |
-| `--bpe-threads` | `auto` | `fastokens` BPE 线程策略：`auto` / `match_cores` / 正整数 |
+| `--mode` | `throughput` | `throughput` (peak req/s) / `single` (single-request latency) / `all` |
+| `--backend` | `fast` | `fast` (`fastokens`) / `hf` (HuggingFace `tokenizers`) / `both` |
+| `--tokenizer` | `./data/tokenizers/DeepSeek-V4.1-Flash/tokenizer.json` | Path to `tokenizer.json` (auto-downloads `deepseek-ai/DeepSeek-V4.1-Flash` if absent; override repo via `TOKENIZER_REPO`) |
+| `--model-name` | `DeepSeek-V4.1-Flash` | Display name used in reports and plots |
+| `--corpus-dir` | `./data/corpus` | Directory for prepared `<length>.jsonl` files (use a separate dir when changing tokenizers) |
+| `--hf-endpoint` | `https://huggingface.co` | HuggingFace base URL (e.g., `https://hf-mirror.com`) |
+| `--profile` | `capacity` | `capacity` (full host cores) / `scaling` (multi-core ladder) |
+| `--workers` | `1` | Number of independent router process instances `W` |
+| `--lengths` | `4096 32768 65536 131072 262144 1048576` | Prompt token lengths to benchmark |
+| `--conc-values` | `1 2 3 4 5 6` | Concurrency multipliers (`total_conc = mult * cores`) or fixed totals (`--conc-mode fixed`) |
+| `--no-smt` | off | Exclude full-SMT core count when auto-detecting cores |
+| `--use-off-worker` | off | Enable `sgl-router`'s `off_worker::run` path |
+| `--bpe-threads` | `auto` | `FASTOKENS_BPE_THREADS` policy: `auto` / `match_cores` / positive integer |
