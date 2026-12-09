@@ -165,6 +165,9 @@ run_pipeline() {
   if [[ "$PYTHON_BIN" == "python3" && -x "$REPO_ROOT/.venv/bin/python" ]]; then
     PYTHON_BIN="$REPO_ROOT/.venv/bin/python"
   fi
+  if [[ -d "$REPO_ROOT/.pydeps" ]]; then
+    export PYTHONPATH="$REPO_ROOT/.pydeps${PYTHONPATH:+:$PYTHONPATH}"
+  fi
 
   # 2. Build Rust harness if needed
   local BENCH_BIN="$REPO_ROOT/harness/target/release/sgl-router-tok-bench"
@@ -203,12 +206,22 @@ run_pipeline() {
     if ! "$PYTHON_BIN" -c "import pyarrow" >/dev/null 2>&1; then
       if [[ "${AUTO_VENV:-1}" == "1" ]]; then
         echo ""
-        echo ">>> [Deps] pyarrow not found in $PYTHON_BIN; bootstrapping isolated .venv under $REPO_ROOT/.venv ..."
-        python3 -m venv --system-site-packages "$REPO_ROOT/.venv"
-        PYTHON_BIN="$REPO_ROOT/.venv/bin/python"
-        "$PYTHON_BIN" -m pip install --upgrade --quiet pip >/dev/null 2>&1 || true
-        "$PYTHON_BIN" -m pip install --quiet pyarrow
-        echo ">>> [Deps] Installed pyarrow into $REPO_ROOT/.venv"
+        echo ">>> [Deps] pyarrow not found in $PYTHON_BIN; installing isolated copy under $REPO_ROOT ..."
+        if python3 -m venv --system-site-packages "$REPO_ROOT/.venv" >/dev/null 2>&1; then
+          PYTHON_BIN="$REPO_ROOT/.venv/bin/python"
+          "$PYTHON_BIN" -m pip install --quiet pyarrow
+          echo ">>> [Deps] Installed pyarrow into $REPO_ROOT/.venv"
+        else
+          rm -rf "$REPO_ROOT/.venv"
+          mkdir -p "$REPO_ROOT/.pydeps"
+          if command -v pip3 >/dev/null 2>&1; then
+            pip3 install --quiet --target "$REPO_ROOT/.pydeps" pyarrow
+          else
+            "$PYTHON_BIN" -m pip install --quiet --target "$REPO_ROOT/.pydeps" pyarrow
+          fi
+          export PYTHONPATH="$REPO_ROOT/.pydeps${PYTHONPATH:+:$PYTHONPATH}"
+          echo ">>> [Deps] Installed pyarrow into $REPO_ROOT/.pydeps"
+        fi
       else
         echo "ERROR: pyarrow is required to build corpora. Install with: pip install -r requirements.txt" >&2
         exit 1

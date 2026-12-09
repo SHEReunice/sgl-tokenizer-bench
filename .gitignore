@@ -11,6 +11,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.pydeps/
 
 # OS / Editor files
 .DS_Store
