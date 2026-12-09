@@ -350,8 +350,8 @@ def main() -> None:
                 dom_out = tmp_dir / f"{dom}_{length}.jsonl"
                 res = run_rust_pack(args.prep_bin, args.tokenizer, stream_p, dom_out, length, cap, dom)
                 print(
-                    f"  len={length:7d} | {dom:16s} | emitted={res[emitted]:6d} | "
-                    f"tokens={res[total_tokens]/1e6:6.2f}M | bpt={res[avg_bytes_per_token]:.2f}"
+                    f"  len={length:7d} | {dom:16s} | emitted={res['emitted']:6d} | "
+                    f"tokens={res['total_tokens']/1e6:6.2f}M | bpt={res['avg_bytes_per_token']:.2f}"
                 )
                 dom_out_files[dom] = dom_out
 
@@ -359,8 +359,8 @@ def main() -> None:
             fstats = interleave_domain_files(dom_out_files, final_path)
             manifest["files"][str(length)] = fstats
             print(
-                f"  => {final_path.name}: total={fstats[total]} (measured={fstats[measured]}) | "
-                f"domains={fstats[per_domain_counts]} | size={fstats[size_bytes]/1e6:.1f} MB | "
+                f"  => {final_path.name}: total={fstats['total']} (measured={fstats['measured']}) | "
+                f"domains={fstats['per_domain_counts']} | size={fstats['size_bytes']/1e6:.1f} MB | "
                 f"elapsed={time.time()-t_len:.1f}s\n"
             )
 
