@@ -68,6 +68,12 @@ Run a single command after cloning to automatically: **compile the standalone Ru
 # Multi-core scaling ladder (auto-derived from host core count, e.g. 8..N phys + SMT)
 ./run.sh --profile scaling
 
+# Customize concurrency: by core multiplier (default: mult, total = mult * cores)
+./run.sh --conc-values "1 2 4"
+
+# Customize concurrency: by fixed total in-flight requests
+./run.sh --conc-mode fixed --conc-values "64 128 256 512"
+
 # Custom core counts, multi-instance W, lengths, or custom tokenizer.json
 ./run.sh --cores "16 32 64" --workers "1 4" --lengths "4096 32768 131072" \
          --tokenizer /path/to/your/tokenizer.json --model-name MyModel \
@@ -133,7 +139,8 @@ Run `./run.sh --help` for the full list of options.
 | `--profile` | `capacity` | `capacity` (full host cores) / `scaling` (multi-core ladder) |
 | `--workers` | `1` | Number of independent router process instances `W` |
 | `--lengths` | `4096 32768 65536 131072 262144 1048576` | Prompt token lengths to benchmark |
-| `--conc-values` | `1 2 3 4 5 6` | Concurrency multipliers (`total_conc = mult * cores`) or fixed totals (`--conc-mode fixed`) |
+| `--conc-mode` | `mult` | Concurrency mode (`throughput` only): `mult` (`total = mult * cores`) or `fixed` (fixed total concurrency) |
+| `--conc-values` | `1 2 3 4 5 6` | Multipliers for `mult` mode (e.g. `"1 2 4"`) or total in-flight requests for `fixed` mode (e.g. `"64 128 256"`) |
 | `--no-smt` | off | Exclude full-SMT core count when auto-detecting cores |
 | `--use-off-worker` | off | Enable `sgl-router`'s `off_worker::run` path |
 | `--bpe-threads` | `auto` | `FASTOKENS_BPE_THREADS` policy: `auto` / `match_cores` / positive integer |

@@ -68,6 +68,12 @@
 # 扫描多档核数扩展曲线（例如 8 / 16 / 32 / 64 / 全物理核 / 全 SMT）
 ./run.sh --profile scaling
 
+# 自定义并发数：按核数倍数设置（默认 mult 模式，总并发 = 倍数 × 核数）
+./run.sh --conc-values "1 2 4"
+
+# 自定义并发数：直接指定固定总并发请求数（fixed 模式）
+./run.sh --conc-mode fixed --conc-values "64 128 256 512"
+
 # 自定义核数、多实例 W、长度，或切换其他模型的 tokenizer.json
 ./run.sh --cores "16 32 64" --workers "1 4" --lengths "4096 32768 131072" \
          --tokenizer /path/to/your/tokenizer.json --model-name MyModel \
@@ -134,7 +140,8 @@ sgl-tokenizer-bench/
 | `--profile` | `capacity` | `capacity`（全核测极限）/ `scaling`（多核阶梯扩展） |
 | `--workers` | `1` | 独立进程实例数 `W`（默认单实例 `W=1`） |
 | `--lengths` | `4096 32768 65536 131072 262144 1048576` | 测试的 prompt token 长度档位 |
-| `--conc-values` | `1 2 3 4 5 6` | 并发倍数（总并发 = 倍数 × 核数），找出满载峰值拐点 |
+| `--conc-mode` | `mult` | 并发设置模式（仅 `throughput` 生效）：`mult`（按核数倍数）或 `fixed`（固定总并发数） |
+| `--conc-values` | `1 2 3 4 5 6` | `mult` 模式下为核数倍数（如 `"1 2 4"`）；`fixed` 模式下为总在途并发数（如 `"64 128 256"`） |
 | `--no-smt` | 关闭 | 自动检测核数时只测物理全核，不测超线程全核 |
 | `--use-off-worker` | 关闭 | 开启 `sgl-router` 的 `off_worker::run` 路径 |
 | `--bpe-threads` | `auto` | `fastokens` BPE 线程策略：`auto` / `match_cores` / 正整数 |
