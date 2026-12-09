@@ -10,7 +10,7 @@
 
 ## 核心特性
 
-- **与 `sgl-router` 生产编码路径 100% 一致**：Rust 压测引擎直接封装 `sgl-router` 的 `adapter.rs` / `off_worker.rs` / `stats.rs`，无额外外部仓依赖，独立可编译。
+- **与 `sgl-router` 生产编码路径一致**：Rust 压测引擎直接封装 `sgl-router` 的 `adapter.rs` / `off_worker.rs` / `stats.rs`，无额外外部仓依赖，独立可编译。
 - **默认模型 Tokenizer 与灵活替换**：
   - 默认使用开源模型 [`deepseek-ai/DeepSeek-V4.1-Flash`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash) 的 `tokenizer.json`（首次运行自动下载到 `./data/tokenizers/DeepSeek-V4.1-Flash/tokenizer.json`）；
   - 支持通过 `--tokenizer <path>`（或环境变量 `TOKENIZER_REPO=<org/repo>`）替换为任意模型的 `tokenizer.json`（如 DeepSeek / Qwen / Llama 等）。更换 tokenizer 时建议同时指定新的 `--corpus-dir`，以便按新词表重新精确切分各长度语料。
@@ -20,7 +20,7 @@
 - **自适应任意 CPU / 容器环境**：自动结合 `lscpu` 与 `sched_getaffinity` 探测本机（或容器 cgroup 限核后）的实际物理核与超线程（SMT）拓扑，无需手动改代码。
 - **双模式覆盖**：
   - `throughput`（默认）：单实例全核（`W=1`）并发满载扫描，测出每个长度（默认 `4K / 32K / 64K / 128K / 256K / 1M`）下的 **峰值 req/s** 与 **M tok/s**；
-  - `single`（原 Step 1）：单条请求纯编码延迟与多核扩展加速比，与并发压测共享同一套语料（通过 `--max-samples` 采样）。
+  - `single`：单条请求纯编码延迟与多核扩展加速比，与并发压测共享同一套语料（通过 `--max-samples` 采样）。
 - **后端自由切换**：通过 `--backend fast | hf | both` 自由选择测 `fastokens`（默认）、HuggingFace `tokenizers` 或两者同台对比。
 
 ---
@@ -37,10 +37,10 @@
 
 ---
 
-## 一键启动
+## 快速开始
 
 ```bash
-# 1. 默认一键压测：W=1 单实例全核，fastokens，DeepSeek-V4.1-Flash 分词器，覆盖 4K / 32K / 64K / 128K / 256K / 1M
+# 1. 默认压测：W=1 单实例全核，fastokens，DeepSeek-V4.1-Flash 分词器，覆盖 4K / 32K / 64K / 128K / 256K / 1M
 ./run.sh
 
 # 国内服务器建议指定 HF 镜像加速下载分词器和原始语料：
@@ -59,7 +59,7 @@
 # 只测 HuggingFace tokenizers
 ./run.sh --backend hf
 
-# 单条请求纯编码延迟 & 多核加速比测试（原 Step 1）
+# 单条请求纯编码延迟 & 多核加速比测试
 ./run.sh --mode single --backend both
 
 # 全套测试：先跑单条延迟（single），再跑满载吞吐（throughput）
@@ -85,7 +85,7 @@
 
 ```text
 sgl-tokenizer-bench/
-├── run.sh                              # 顶层一键入口（编译 -> 准备数据 -> 压测 -> 出报告）
+├── run.sh                              # 顶层入口（编译 -> 准备数据 -> 压测 -> 出报告）
 ├── requirements.txt                    # Python 依赖（pyarrow + 可选 numpy/matplotlib）
 ├── harness/                            # 独立可编译的 Rust 压测与语料切分引擎
 │   ├── Cargo.toml / Cargo.lock

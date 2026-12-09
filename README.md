@@ -2,7 +2,7 @@
 
 **English** | [中文](./README_zn.md)
 
-A one-click CPU tokenizer throughput (`req/s`) and single-request latency benchmark suite built directly on the production encoding path of `sgl-router` (`dynamo-tokenizers 4.3.1` / `fastokens 0.3.6` / `tokenizers 0.23.2`).
+A CPU tokenizer throughput (`req/s`) and single-request latency benchmark suite built directly on the production encoding path of `sgl-router` (`dynamo-tokenizers 4.3.1` / `fastokens 0.3.6` / `tokenizers 0.23.2`).
 
 Run a single command after cloning to automatically: **compile the standalone Rust harness → download the default tokenizer (`deepseek-ai/DeepSeek-V4.1-Flash`) and open-source datasets → build 3-domain 0%-overlap exact-token-length corpora → auto-detect host/container CPU topology → run saturation benchmarks → print a summary table and export CSV, Markdown reports, and PNG charts**.
 
@@ -10,12 +10,12 @@ Run a single command after cloning to automatically: **compile the standalone Ru
 
 ## Key Features
 
-- **100% Faithful to `sgl-router` Production Path**: Bundles `sgl-router`'s `adapter.rs` / `off_worker.rs` / `stats.rs` directly inside `harness/` with locked crates.io dependencies — builds standalone with zero external repo dependencies.
+- **Consistent with `sgl-router` Production Path**: Bundles `sgl-router`'s `adapter.rs` / `off_worker.rs` / `stats.rs` directly inside `harness/` with locked crates.io dependencies — builds standalone with zero external repo dependencies.
 - **Default Model Tokenizer & Easy Swapping**:
   - Defaults to [`deepseek-ai/DeepSeek-V4.1-Flash`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash) (`tokenizer.json`, auto-downloaded to `./data/tokenizers/DeepSeek-V4.1-Flash/tokenizer.json` on first run).
   - Pass `--tokenizer <path>` (or set `TOKENIZER_REPO=<org/repo>`) to benchmark any model's `tokenizer.json` (e.g., DeepSeek, Qwen, Llama). When switching tokenizers, specify a fresh `--corpus-dir` so fixed-token-length samples are re-packed accurately for the new vocabulary.
 - **Anti-Cache-Inflation Methodology**:
-  - Constructs **0% text-overlap**, domain-pure, round-robin interleaved corpora across 3 open-source LLM domains (`zai-org/LongBench-v2`, `opencsg/Fineweb-Edu-Chinese-V2.1`, and `codeparrot/codeparrot-clean`) with SHA-256 document deduplication and `[99%, 100%]` exact token-length verification.
+  - Constructs **0% text-overlap**, domain-pure, round-robin interleaved corpora across 3 open-source LLM domains (`zai-org/LongBench-v2`, `opencsg/Fineweb-Edu-Chinese-V2.1`, and `codeparrot/codeparrot-clean`) with SHA-256 document deduplication and exact token-length verification (within 1% of target length).
   - Disables application L1 cache, `FASTOKENS_INPUT_CACHE`, and `FASTOKENS_SEGMENT_CACHE`, and prevents consecutive same-sample hits per thread.
 - **Auto-Adapts to Any CPU or Container**: Inspects `lscpu` intersected with `sched_getaffinity(0)` to detect actual available physical cores and SMT siblings (works cleanly on bare-metal servers, VMs, and cgroup-limited Docker/K8s containers).
 - **Two Complementary Modes**:
@@ -40,7 +40,7 @@ Run a single command after cloning to automatically: **compile the standalone Ru
 ## Quick Start
 
 ```bash
-# Default one-click run: W=1 full cores, fastokens, DeepSeek-V4.1-Flash tokenizer, 4K / 32K / 64K / 128K / 256K / 1M
+# Default run: W=1 full cores, fastokens, DeepSeek-V4.1-Flash tokenizer, 4K / 32K / 64K / 128K / 256K / 1M
 ./run.sh
 
 # In mainland China, use an HF mirror for faster downloads:
@@ -85,7 +85,7 @@ Run a single command after cloning to automatically: **compile the standalone Ru
 
 ```text
 sgl-tokenizer-bench/
-├── run.sh                              # One-click entry point (build -> prepare -> bench -> report)
+├── run.sh                              # Entry point (build -> prepare -> bench -> report)
 ├── requirements.txt                    # Python dependencies (pyarrow + optional numpy/matplotlib)
 ├── harness/                            # Standalone Rust benchmark & corpus-packing engine
 │   ├── Cargo.toml / Cargo.lock
